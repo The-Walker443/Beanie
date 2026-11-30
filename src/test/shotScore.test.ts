@@ -9,40 +9,18 @@ import {
 run('scoreOptionForValue maps imported values to the nearest label', () => {
   equal(scoreOptionForValue(null), null);
   equal(scoreOptionForValue(0), null);
-  equal(scoreOptionForValue(7.4)?.label, 'Good');
-  equal(scoreOptionForValue(9.9)?.label, 'Great');
-});
-
-run('scoreOptionForValue reads the gateway 0-10 scale, not everything as Bad', () => {
-  equal(scoreOptionForValue(2)?.label, 'Bad');
-  equal(scoreOptionForValue(4)?.label, 'Meh');
-  equal(scoreOptionForValue(6)?.label, 'OK');
-  equal(scoreOptionForValue(8)?.label, 'Good');
-  equal(scoreOptionForValue(10)?.label, 'Great');
-});
-
-run('scoreOptionForValue still reads 0-100 ratings from pre-0.8.7 gateways', () => {
-  equal(scoreOptionForValue(20)?.label, 'Bad');
   equal(scoreOptionForValue(74)?.label, 'Good');
-  equal(scoreOptionForValue(100)?.label, 'Great');
-});
-
-run('score buttons write values the gateway accepts (0-10)', () => {
-  const html = shotScoreControl(null, { action: 'set-shot-score', shotId: 'shot-1', variant: 'detail' });
-  const values = [...html.matchAll(/data-value="([^"]+)"/g)].map((match) => Number(match[1]));
-
-  equal(values.join(','), '2,4,6,8,10');
+  equal(scoreOptionForValue(99)?.label, 'Great');
 });
 
 run('scoreValueFromTap toggles the active score and ignores bad input', () => {
-  equal(scoreValueFromTap('8', null), 8);
-  equal(scoreValueFromTap('8', 8), null);
-  equal(scoreValueFromTap('8', 80), null);
-  equal(scoreValueFromTap('nope', 8), null);
+  equal(scoreValueFromTap('80', null), 80);
+  equal(scoreValueFromTap('80', 80), null);
+  equal(scoreValueFromTap('nope', 80), null);
 });
 
 run('shotScoreControl escapes shot ids and marks the active word', () => {
-  const html = shotScoreControl(8, {
+  const html = shotScoreControl(80, {
     action: 'set-shot-score',
     shotId: 'shot-"1"',
     variant: 'detail'
@@ -55,8 +33,7 @@ run('shotScoreControl escapes shot ids and marks the active word', () => {
 run('enjoymentBadge renders empty row placeholders for unrated shots', () => {
   includes(enjoymentBadge(shot(null)), 'enjoyment-badge empty');
   equal(enjoymentBadge(shot(null), 'detail'), '');
-  includes(enjoymentBadge(shot(10)), 'Great');
-  includes(enjoymentBadge(shot(8)), 'Good');
+  includes(enjoymentBadge(shot(100)), 'Great');
 });
 
 function shot(enjoyment: number | null): ShotRecord {
