@@ -1,5 +1,81 @@
 # Changelog
 
+## v0.3.13 - 2026-11-24
+
+- The top of the workbench is one row again. v0.3.11's two-row banner took
+  half the tablet's height once several profiles were starred, squashing the
+  shot graph. The header is back to its earlier single row, keeping the new
+  coffee icons and photos: the current coffee (tap its icon or photo to change
+  it, tap the name to pick another bag) with its roaster, then grams left,
+  shots left and age, then up to three fixed-size bag buttons at the right
+  edge, favorites first. Settings > App > Bag shortcuts still chooses between
+  favorites and recent bags or favorites only.
+- Removed with the banner: the "Current bag" label, the profile name in the
+  header (it stays in the Profile control below), the starred profile preset
+  buttons, the café sign, and the Bag button size setting.
+
+## v0.3.12 - 2026-11-22
+
+- Shot now starts the recipe shown on screen. After a reload or wake, the
+  workbench could show a restored recipe such as Adaptive v3 while the machine
+  still held an older workflow such as Filter3, and pressing Shot ran the older
+  one. Starting an espresso now sends the profile, dose, yield, and grind the
+  controls currently show, and a pending recipe save can no longer rewrite the
+  shot once it has started. If no profile is showing, Beanie doesn't start and
+  asks you to choose a coffee and profile. Thanks to Omer Rosenbaum for the
+  fix.
+
+## v0.3.11 - 2026-11-19
+
+- Coffees can have a name, an icon, and a photo. Give a coffee an optional
+  display name and Beanie uses it everywhere instead of the roaster/bean
+  label; its name, icon, and photo apply to every bag of those beans, so a
+  new bag of the same coffee looks the same. Tap the icon in the current-bag
+  banner to open the appearance editor: pick one of 25 icons from a visual
+  grid, or take or choose a photo. Photos are shrunk to thumbnails before
+  they are saved, and switching back to an icon keeps the photo around for
+  later. Every coffee gets a stable default icon; Automatic shows a heart
+  only for favorites.
+- One-tap bag shortcuts below the current setup. The banner now labels the
+  current bag and profile on their own, followed by your favorite coffees in a
+  fixed order, recent coffees, and starred profile presets. Settings > App has
+  a Bag shortcuts option (Favorites & recent, or Favorites only) and a Bag
+  button size option (Standard or Large); both sync through the gateway.
+  Favorites have larger targets and a softer filled heart.
+- Optional café sign. Set a Café name in Settings > App to add a header sign;
+  tap the sign to edit it. Wide screens show a terminal-style plaque, short
+  landscape screens a compact title beside the preset heading. Leave it blank
+  to hide the sign.
+- The shot graph stays readable on landscape tablets. Short screens such as
+  the 1340×800 machine tablet use a compact banner so the graph keeps its
+  height.
+- Android screensaver option under Sleep screen. It releases Beanie's wake
+  lock so Android's own screen timeout and screensaver app take over while the
+  machine sleeps. Set the delay in Android Settings > Display > Screen timeout
+  and pick the app under Screen saver; brightness is controlled by that app.
+- Add coffee and Add bag are greyed out while Beanie is still saving or
+  applying something else, such as the recipe of a coffee you just picked.
+  A tap during that moment used to be silently ignored, so the bag or coffee
+  was never added.
+- Demo mode shots look like real espresso. History shots and the simulated
+  live shot come from a small extraction model (preinfusion, pressure build,
+  flow limits, puck erosion, drip lag), with stage markers and target lines on
+  the graph. The README has demo-mode screenshots.
+
+## v0.3.10 - 2026-10-28
+
+- Shot ratings work again on Decaid 0.8.7 and later. Decaid moved shot
+  enjoyment to a 0–10 scale: its database migration rescales every stored
+  rating (80 becomes 8) and the shot API now rejects anything above 10. Beanie
+  kept reading and writing the old 20–100 values, so every rated shot showed
+  "Bad" and tapping a new score failed to save. Bad/Meh/OK/Good/Great are now
+  stored as 2/4/6/8/10, so migrated ratings read correctly right away and new
+  scores save. A gateway older than 0.8.7 still holds 0–100 ratings; Beanie
+  reads those on their old scale using the same rule as Decaid's migration
+  (anything above 10 is a legacy rating), while new scores are written on the
+  0–10 scale so they survive the upgrade unchanged. Derek's dial-in context
+  now quotes the rating as n/10.
+
 ## v0.3.9 - 2026-09-26
 
 - The steam heater can be switched off from the skin. The DE1 turns its steam

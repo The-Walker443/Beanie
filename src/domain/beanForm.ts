@@ -1,4 +1,5 @@
 import type { Bean, BeanBatch } from '../api/types';
+import type { BeanAppearancePatch } from './beanAppearance';
 
 export interface BeanBatchFormFields {
   readonly roastDate: string | null;
@@ -9,6 +10,7 @@ export interface BeanBatchFormFields {
 
 export interface BeanFormSubmission {
   readonly type: 'bean';
+  readonly appearance?: BeanAppearancePatch;
   readonly editingId: string | null;
   readonly fields: Partial<Bean>;
   readonly prefillBeanId: string | null;

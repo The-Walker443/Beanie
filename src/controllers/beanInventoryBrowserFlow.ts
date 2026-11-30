@@ -1,3 +1,4 @@
+import { beanAppearance, beanAppearanceExtras, beanDisplayName, type BeanAppearancePatch } from '../domain/beanAppearance';
 import type { Bean, BeanBatch } from '../api/types';
 import {
   appendBatchStorageEvent,
@@ -22,6 +23,7 @@ import {
   type BeanFormSubmission,
   type BeanInventoryFormSubmission
 } from '../domain/beanForm';
+import { OperationAuthority, type OperationLease } from '../runtime/operationAuthority';
 import type { ClickActionHandler } from './actionContract';
 import {
   BeanInventoryController,
@@ -87,6 +89,8 @@ export interface BeanInventoryBrowserPresentation {
   readonly showAllBags: boolean;
   readonly formNumbers: Record<string, string>;
   readonly secondTapHint: BeanInventoryBrowserSnapshot['secondTapHint'];
+  /** Submits are ignored while another mutation runs; the view disables them. */
+  readonly busy: boolean;
 }
 
 interface BeanInventoryBrowserSession {
@@ -124,6 +128,9 @@ const EMPTY_SESSION: BeanInventoryBrowserSession = Object.freeze({
  */
 export class BeanInventoryBrowserFlow {
   private session: BeanInventoryBrowserSession = EMPTY_SESSION;
+  private readonly imageImport = new OperationAuthority();
+  private pendingBeanEdit: Promise<void> | null = null;
+  private pendingAppearanceSave: Promise<void> | null = null;
 
   constructor(
     private readonly host: BeanInventoryBrowserHost,
@@ -133,6 +140,7 @@ export class BeanInventoryBrowserFlow {
   ) {}
 
   reset(): void {
+    this.imageImport.invalidate();
     this.session = EMPTY_SESSION;
   }
 
@@ -175,7 +183,8 @@ export class BeanInventoryBrowserFlow {
     return {
       search: snapshot.search,
       autofocusSearch: this.session.autofocusSearch,
-      matches: beans.filter((bean) => beanLabel(bean).toLowerCase().includes(query)),
+      matches: beans.filter((bean) => [beanLabel(bean), beanDisplayName(bean, snapshot.batchesByBean[bean.id] ?? [])]
+        .filter(Boolean).join(' ').toLowerCase().includes(query)),
       focusedBean,
       mode: this.session.mode,
       selectedBeanId: snapshot.selectedBeanId,
@@ -191,7 +200,8 @@ export class BeanInventoryBrowserFlow {
       editingBatchId: this.session.editingBatchId,
       showAllBags: this.session.showAllBags,
       formNumbers: { ...snapshot.formNumbers },
-      secondTapHint: snapshot.secondTapHint
+      secondTapHint: snapshot.secondTapHint,
+      busy: snapshot.busy
     };
   }
 
@@ -424,6 +434,58 @@ export class BeanInventoryBrowserFlow {
     });
   }
 
+  async openAppearance(beanId: string): Promise<void> {
+    await this.open(beanId);
+    this.session = { ...this.session, editingBeanId: beanId };
+    this.host.requestRender();
+  }
+
+  async importBeanImage(beanId: string, prepare: () => Promise<string>): Promise<void> {
+    const lease = this.imageImport.begin(beanId);
+    try {
+      const image = await prepare();
+      if (this.pendingBeanEdit) await this.pendingBeanEdit;
+      if (!lease.isCurrent) return;
+      await this.saveBeanAppearance(beanId, { image, appearanceMode: 'photo' }, lease);
+    } catch {
+      if (lease.isCurrent) this.host.emit({ type: 'status-changed', status: 'Could not load that photo. Try a JPEG or PNG.' });
+    } finally { lease.finish(); }
+  }
+
+  async saveBeanAppearance(beanId: string, patch: BeanAppearancePatch, lease?: OperationLease): Promise<void> {
+    if (!lease) this.imageImport.invalidate();
+    while (this.pendingBeanEdit || this.pendingAppearanceSave) {
+      await Promise.all([this.pendingBeanEdit, this.pendingAppearanceSave]);
+    }
+    if (lease && !lease.isCurrent) return;
+    const pending = this.saveAppearanceFields(beanId, patch);
+    this.pendingAppearanceSave = pending;
+    try { await pending; }
+    finally { if (this.pendingAppearanceSave === pending) this.pendingAppearanceSave = null; }
+  }
+
+  private async saveAppearanceFields(beanId: string, patch: BeanAppearancePatch): Promise<void> {
+    const snapshot = this.host.snapshot();
+    const bean = snapshot.beans.find((item) => item.id === beanId);
+    if (!bean || snapshot.busy || !this.requireWrite(snapshot.demo)) return;
+    this.host.emit({ type: 'status-changed', status: 'Saving coffee appearance', busy: true });
+    const result = await this.beanWorkflow.saveBean({
+      beans: [...snapshot.beans], batchesByBean: mutableBatches(snapshot.batchesByBean),
+      editingId: beanId, fields: { extras: beanAppearanceExtras(bean, snapshot.batchesByBean[beanId] ?? [], patch) },
+      demo: snapshot.demo, nowMs: Date.now()
+    }, {
+      createBean: (fields) => this.beans.createBean(fields),
+      updateBean: (id, fields) => this.beans.updateBean(id, fields),
+      putBeans: (beans) => this.beans.putBeans(beans)
+    });
+    if (result.type === 'failed') {
+      this.host.emit({ type: 'status-changed', status: result.status, busy: false });
+      return;
+    }
+    const beans = mergeSavedBean(this.host.snapshot().beans, result.bean, true);
+    this.host.emit({ type: 'bean-saved', beans, status: 'Coffee appearance saved' });
+  }
+
   async saveBatchValue(
     beanId: string,
     batchId: string,
@@ -527,9 +589,24 @@ export class BeanInventoryBrowserFlow {
   }
 
   private async submitBean(submission: BeanFormSubmission, autosave: boolean): Promise<void> {
+    if (this.pendingAppearanceSave) await this.pendingAppearanceSave;
+    const pending = this.submitBeanFields(submission, autosave);
+    this.pendingBeanEdit = pending;
+    try { await pending; }
+    finally { if (this.pendingBeanEdit === pending) this.pendingBeanEdit = null; }
+  }
+
+  private async submitBeanFields(submission: BeanFormSubmission, autosave: boolean): Promise<void> {
     const snapshot = this.host.snapshot();
     if (snapshot.busy || !beanSubmissionIsComplete(submission)) return;
     const editingId = submission.editingId;
+    const editingBean = snapshot.beans.find((bean) => bean.id === editingId);
+    if (autosave && editingBean && beanFieldsUnchanged(submission.fields, editingBean)) {
+      const appearance = beanAppearance(editingBean, snapshot.batchesByBean[editingBean.id] ?? []);
+      if (Object.entries(submission.appearance ?? {}).every(([key, value]) =>
+        String(value ?? '').trim() === String(appearance[key] ?? '').trim()
+      )) return;
+    }
     // A coffee is added only when its own form is submitted. The edit form has
     // no save button and so depends on the volunteered commit, but a create
     // form must never be read that way: the render after a successful add
@@ -559,7 +636,13 @@ export class BeanInventoryBrowserFlow {
       beans: [...current.beans],
       batchesByBean: mutableBatches(current.batchesByBean),
       editingId,
-      fields: submission.fields,
+      fields: {
+        ...submission.fields,
+        ...(Object.keys(submission.appearance ?? {}).length ? { extras: beanAppearanceExtras(
+          current.beans.find((bean) => bean.id === editingId) ?? {},
+          editingId ? current.batchesByBean[editingId] ?? [] : [], submission.appearance ?? {}
+        ) } : {})
+      },
       demo: current.demo,
       nowMs: Date.now()
     }, {

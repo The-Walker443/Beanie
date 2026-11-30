@@ -182,7 +182,7 @@ function settingsSections(
     {
       id: 'app',
       title: 'App',
-      terms: 'appearance theme ui skin update diagnostics about version brightness screen display sleep wake tap zone area machine asleep screensaver saver clock photos slideshow',
+      terms: 'bag buttons coffee favorites shortcuts appearance theme ui skin update diagnostics about version brightness screen display sleep wake tap zone area machine asleep screensaver saver clock photos slideshow',
       html: [
         renderSection('Beanie display', renderAppearanceRows(model.preferences, options)),
         renderSection('Sleep screen', renderSleepScreenRows(model, options)),
@@ -728,6 +728,14 @@ function renderAppearanceRows(preferences: SettingsPreferences, options: Setting
       'appearance-ui-scale'
     )}
     ${settingControlRow(
+      'Bag shortcuts',
+      'Bag buttons beside the current coffee: favorites first, in a fixed order',
+      (a11y) => segmentedControl('settings-bag-shortcuts', preferences.bagShortcuts, [
+        ['rotation', 'Favorites & recent'], ['favorites', 'Favorites only']
+      ], a11y.attributes, syncedDisabled),
+      'settings-line-wrap', 'appearance-bag-shortcuts'
+    )}
+    ${settingControlRow(
       'Topbar clock',
       'Show the wall clock in the top bar',
       (a11y) => `<label class="settings-toggle"><input type="checkbox" data-action="settings-topbar-clock" ${preferences.topbarClock ? 'checked' : ''} ${a11y.attributes} ${syncedDisabled ? 'disabled' : ''} /><span></span></label>`,
@@ -791,7 +799,8 @@ const SCREENSAVER_MODE_LABELS: Array<[ScreensaverMode, string]> = [
   ['black', 'Black'],
   ['clock', 'Clock'],
   ['photos', 'Photos'],
-  ['photos-clock', 'Photos + clock']
+  ['photos-clock', 'Photos + clock'],
+  ['system', 'Android screensaver']
 ];
 
 function renderScreensaverRows(model: SettingsShellModel, options: SettingsRenderOptions): string {
@@ -799,7 +808,8 @@ function renderScreensaverRows(model: SettingsShellModel, options: SettingsRende
   const mode = preferences.screensaverMode;
   const black = mode === 'black';
   const syncedDisabled = options.syncedPreferencesWritable === false;
-  const brightnessDetail = black ? 'The black screensaver always turns the screen fully off' : 'Screen backlight while the screensaver shows';
+  const system = mode === 'system';
+  const brightnessDetail = system ? 'Set brightness in the Android screensaver app' : black ? 'The black screensaver always turns the screen fully off' : 'Screen backlight while the screensaver shows';
   const brightnessRow = settingControlRow(
     'Screensaver brightness',
     brightnessDetail,
@@ -807,14 +817,14 @@ function renderScreensaverRows(model: SettingsShellModel, options: SettingsRende
         target: 'screensaver-brightness',
         title: 'Screensaver brightness',
         value: String(preferences.screensaverBrightness),
-        display: black ? 'Screen off' : `${preferences.screensaverBrightness}%`,
+        display: system ? 'Android app' : black ? 'Screen off' : `${preferences.screensaverBrightness}%`,
         min: 0,
         max: 100,
         step: 5,
         unit: '%',
         attrs: a11y.valueAttributes,
         valueId: a11y.valueId,
-        disabled: black || syncedDisabled
+        disabled: black || system || syncedDisabled
       }),
     '',
     'screensaver-brightness'
@@ -837,10 +847,10 @@ function renderScreensaverRows(model: SettingsShellModel, options: SettingsRende
   return `
     ${settingControlRow(
       'Screensaver',
-      'What the tablet shows while the machine sleeps (tap the screen to wake)',
+      system ? 'Starts after Android screen timeout while charging. Choose the photo app in Android Settings > Display > Screen saver.' : 'What the tablet shows while the machine sleeps (tap the screen to wake)',
       (a11y) => `<span class="settings-saver-mode">
           ${segmentedControl('settings-screensaver-mode', mode, SCREENSAVER_MODE_LABELS, a11y.attributes, syncedDisabled)}
-          <button type="button" class="text-button" data-action="screensaver-preview" ${a11y.descriptionAttributes}>${icon('eye')}<span>Preview</span></button>
+          <button type="button" class="text-button" data-action="screensaver-preview" ${a11y.descriptionAttributes} ${system ? 'disabled title="Preview from Android Settings > Display > Screen saver"' : ''}>${icon('eye')}<span>Preview</span></button>
         </span>`,
       'settings-line-stack',
       'screensaver-mode'

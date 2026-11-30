@@ -1,3 +1,4 @@
+import { demoShotsForBean } from '../../src/mock/demo';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -11,15 +12,23 @@ interface GatewayLog {
   readonly beanPosts: unknown[];
   readonly batchPosts: unknown[];
   readonly beanPuts: unknown[];
+  readonly displayCommands: Array<{ command: string }>;
 }
 
 async function fakeGateway(page: Page): Promise<GatewayLog> {
-  const log: GatewayLog = { beanPosts: [], batchPosts: [], beanPuts: [] };
+  const log: GatewayLog = { beanPosts: [], batchPosts: [], beanPuts: [], displayCommands: [] };
   const beans: Record<string, unknown>[] = [];
   const batches: Record<string, Record<string, unknown>[]> = {};
+  const store: Record<string, unknown> = { 'beanie.favorite-profiles': '["preset-1"]' };
   let beanSeq = 0;
   let batchSeq = 0;
 
+  await page.routeWebSocket('**/ws/v1/**', (socket) => {
+    socket.onMessage((message) => {
+      if (!socket.url().endsWith('/display')) return;
+      try { log.displayCommands.push(JSON.parse(String(message)) as { command: string }); } catch { /* No-op for non-JSON frames. */ }
+    });
+  });
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -31,6 +40,18 @@ async function fakeGateway(page: Page): Promise<GatewayLog> {
     // a window in which a second one can start. Keep that window here.
     await new Promise((resolve) => setTimeout(resolve, 60));
 
+    if (path === '/api/v1/store/beanie') return json(store);
+    if (path.startsWith('/api/v1/store/beanie/')) {
+      const key = decodeURIComponent(path.split('/').at(-1)!);
+      if (method === 'POST') store[key] = request.postDataJSON();
+      return json(store[key] ?? null);
+    }
+    if (/^\/api\/v1\/bean-batches\/[^/]+$/.test(path) && method === 'PUT') {
+      const id = path.split('/')[4]!;
+      const batch = Object.values(batches).flat().find((item) => item.id === id)!;
+      Object.assign(batch, body());
+      return json(batch);
+    }
     if (path === '/api/v1/beans' && method === 'POST') {
       beanSeq += 1;
       const bean = { id: `bean-${beanSeq}`, ...body() };
@@ -77,7 +98,11 @@ async function fakeGateway(page: Page): Promise<GatewayLog> {
     if (path === '/api/v1/machine/state') return json({ state: { state: 'idle', substate: '' } });
     if (path === '/api/v1/machine/capabilities') return json({ capabilities: [] });
     if (path === '/api/v1/shots') return json({ items: [], total: 0, limit: 20, offset: 0 });
-    if (path === '/api/v1/profiles' || path === '/api/v1/grinders') return json([]);
+    if (path === '/api/v1/profiles') return json([{ id: 'preset-1', profile: {
+      title: 'Morning preset', author: 'Browser test', beverage_type: 'espresso', target_weight: 40,
+      tank_temperature: 93, steps: [{ name: 'Pour' }]
+    } }]);
+    if (path === '/api/v1/grinders') return json([]);
     if (path === '/api/v1/devices' || path === '/api/v1/plugins') return json([]);
     if (path === '/api/v1/webui/skins') return json([]);
     return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
@@ -147,4 +172,211 @@ test('the edit form still saves a coffee when focus leaves it', async ({ page })
   await expect(page.locator('.bean-row b')).toHaveText('Edited Roaster');
   expect(log.beanPuts).toHaveLength(1);
   expect(log.beanPosts).toHaveLength(1);
+});
+
+
+test('shared coffee appearance and distinct shortcuts survive selection, new bags, and reload', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1340, height: 900 });
+  const log = await fakeGateway(page);
+  await page.goto('/');
+  await openCreateForm(page);
+  await page.locator('[name="displayName"]').fill('Neta (Santo Domingo)');
+  await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
+  await expect(page.locator('.bean-row')).toContainText('Neta (Santo Domingo)');
+  expect(log.beanPosts[0]).toMatchObject({ extras: { beanie: { displayName: 'Neta (Santo Domingo)' } } });
+  await page.getByRole('button', { name: 'Edit coffee', exact: true }).click();
+  await page.getByRole('button', { name: 'Use Heart icon', exact: true }).click();
+  await expect(page.locator('.bean-row-image [data-icon="heart"]')).toBeVisible();
+  await expect(page.locator('.coffee-icon-choice[data-value="heart"] [data-icon="heart"]')).toBeVisible();
+  await expect(page.locator('.coffee-icon-choice[data-value="heart"] [data-icon="heart"]')).toHaveCSS('fill', 'rgb(237, 121, 149)');
+  await expect(page.locator('[name="shortcutLabel"]')).toHaveCount(0);
+  await expect(page.locator('input[capture="environment"]')).toHaveAttribute('accept', 'image/*');
+  await page.locator('[data-action="bean-image-upload"]:not([capture])').setInputFiles({
+    name: 'coffee.jpg', mimeType: 'image/jpeg',
+    buffer: await import('node:fs/promises').then((fs) => fs.readFile(new URL('../fixtures/coffee.jpg', import.meta.url)))
+  });
+  await expect(page.locator('.bag-image-editor img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await expect(page.locator('.bean-row-image img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await page.screenshot({ path: testInfo.outputPath('coffee-appearance-editor.png') });
+  await page.locator('[data-action="toggle-favorite-bean"]').click();
+  await page.locator('.bean-row').click();
+  await expect(page.locator('.bean-picker-modal')).toHaveCount(0);
+  await expect(page.locator('.bean-name')).toHaveText('Neta (Santo Domingo)');
+  await page.getByRole('button', { name: 'Change coffee icon or photo', exact: true }).click();
+  await expect(page.locator('[name="coffeeIcon"]')).toHaveValue('heart');
+  await expect(page.getByRole('group', { name: 'Coffee icons', exact: true }).getByRole('button')).toHaveCount(26);
+  await page.locator('[data-action="bean-picker-add-batch"]').click();
+  await page.getByRole('button', { name: 'Add bag', exact: true }).click();
+  await expect(page.locator('.stock-row')).toHaveCount(2);
+  await page.locator('.stock-row[data-id="batch-2"]').click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('.bean-name')).toHaveText('Neta (Santo Domingo)');
+  await expect(page.locator('img.hero-bag-image')).toBeVisible();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'App', exact: true }).click();
+  await expect(page.locator('[data-action="settings-bag-button-size"], [data-action="settings-cafe-name"]')).toHaveCount(0);
+  await page.locator('[data-action="settings-bag-shortcuts"][data-value="favorites"]').click();
+  await page.locator('[data-action="go-view"][data-value="workbench"]').first().click();
+  const shortcut = page.locator('.hero-rotation-tile');
+  await expect(shortcut).toHaveCount(1);
+  await expect(shortcut).toHaveText('Neta (Santo Domingo)');
+  await expect(page.locator('img.hero-bag-image')).toBeVisible();
+  await expect(page.locator('.hero-current-detail')).toHaveText('Test');
+  await expect(page.locator('.hero-current-label, .hero-profile-preset, .cafe-header')).toHaveCount(0);
+  // One fixed-height row on the tablet and on a desktop window: the current
+  // coffee, the facts, and the dock share one vertical center.
+  for (const viewport of [{ width: 1007, height: 602 }, { width: 1340, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    expect((await page.locator('.hero').boundingBox())!.height).toBeLessThanOrEqual(60);
+    const size = await shortcut.boundingBox();
+    expect(Math.round(size!.width)).toBe(132);
+    const centers = await page.locator('.hero > *').evaluateAll((items) => items.map((item) => {
+      const box = item.getBoundingClientRect();
+      return Math.round(box.top + box.height / 2);
+    }));
+    expect(new Set(centers).size).toBe(1);
+  }
+  await shortcut.click();
+  await expect(page.locator('.bean-name')).toHaveText('Neta (Santo Domingo)');
+  await page.screenshot({ path: testInfo.outputPath('bag-banner.png') });
+  await page.reload();
+  await expect(shortcut).toHaveCount(1);
+  await expect(shortcut).toHaveText('Neta (Santo Domingo)');
+  await expect(page.locator('img.hero-bag-image')).toBeVisible();
+});
+
+
+test('uploaded coffee photo appears in the bag dock before that coffee is selected', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1006, height: 600 });
+  await fakeGateway(page);
+  await page.goto('/');
+  await openCreateForm(page);
+  await page.locator('[name="displayName"]').fill('Morning roast');
+  await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit coffee', exact: true }).click();
+  await page.locator('[data-action="bean-image-upload"]:not([capture])').setInputFiles({
+    name: 'coffee.jpg', mimeType: 'image/jpeg',
+    buffer: await import('node:fs/promises').then((fs) => fs.readFile(new URL('../fixtures/coffee.jpg', import.meta.url)))
+  });
+  await expect(page.locator('.bag-image-editor img')).toBeVisible();
+  await page.locator('.bean-row').click();
+  await openCreateForm(page);
+  await page.locator('[name="name"]').fill('Second coffee');
+  await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
+  await expect(page.locator('.bean-row-image img')).toHaveCount(1);
+  await expect(page.locator('.bean-row-image svg')).toHaveCount(1);
+  const imageBox = await page.locator('.bean-row-image img').boundingBox();
+  const textBox = await page.locator('.bean-row').first().locator('.bean-row-copy').boundingBox();
+  expect(textBox!.x - (imageBox!.x + imageBox!.width)).toBeLessThanOrEqual(16);
+  await page.screenshot({ path: testInfo.outputPath('coffee-picker-images.png') });
+  await page.locator('.bean-row[data-id="bean-2"]').click();
+  await expect(page.locator('.bean-name')).toHaveText('Second coffee');
+  const other = page.locator('.hero-rotation').getByRole('button', { name: 'Switch to Morning roast' });
+  await expect(other.locator('img.hero-shortcut-image')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await page.screenshot({ path: testInfo.outputPath('other-bags-photo.png') });
+});
+
+
+test('Android screensaver mode releases the tablet wake-lock claim', async ({ page }) => {
+  const log = await fakeGateway(page);
+  await page.goto('/');
+  await expect.poll(() => log.displayCommands.some((frame) => frame.command === 'requestWakeLock')).toBe(true);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'App', exact: true }).click();
+  await page.locator('[data-action="settings-screensaver-mode"][data-value="system"]').click();
+  await expect.poll(() => log.displayCommands.at(-1)?.command).toBe('releaseWakeLock');
+});
+
+
+test('shot rating stays visible with long profile text and Derek notes', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1006, height: 600 });
+  await fakeGateway(page);
+  const shot = demoShotsForBean({ id: 'bean-1', roaster: 'Test', name: 'Test' })[0]!;
+  shot.id = 'rated-shot';
+  shot.workflow!.context = { ...shot.workflow!.context, beanId: 'bean-1', beanBatchId: 'batch-1' };
+  shot.workflow!.profile = { ...shot.workflow!.profile!, title: 'Neta - Gentle and sweet with a very long profile name (17g to 35g)' };
+  shot.annotations = { ...shot.annotations, enjoyment: 8, extras: { derekTweak: 'Example saved tip' } };
+  await page.route('**/api/v1/shots**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify(new URL(route.request().url()).pathname === '/api/v1/shots'
+      ? { items: [shot], total: 1, limit: 24, offset: 0 } : shot)
+  }));
+  await page.goto('/');
+  await openCreateForm(page);
+  await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
+  await page.locator('.bean-row').click();
+  const row = page.locator('.shot-item[data-id="rated-shot"]');
+  const rating = row.locator('.enjoyment-badge');
+  await expect(rating).toHaveText('Good');
+  await expect(rating).toBeInViewport();
+  const bounds = await rating.boundingBox();
+  const list = await page.locator('.shot-list').boundingBox();
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(list!.x + list!.width);
+  expect(await page.locator('.shot-list').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath('visible-shot-rating.png') });
+});
+
+test('a favorite shows a filled heart in its fixed dock slot', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1007, height: 602 });
+  await fakeGateway(page);
+  await page.goto('/');
+  await openCreateForm(page);
+  await page.locator('[name="displayName"]').fill('Neta');
+  await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit coffee', exact: true }).click();
+  await page.getByRole('button', { name: 'Use Heart icon', exact: true }).click();
+  await expect(page.locator('.coffee-icon-choice[data-value="heart"] [data-icon="heart"]')).toBeVisible();
+  await page.locator('[data-action="toggle-favorite-bean"]').click();
+  await page.locator('.bean-row').click();
+  const button = page.locator('.hero-rotation').getByRole('button', { name: 'Switch to Neta', exact: true });
+  await expect(button.locator('[data-icon="heart"]')).toHaveCSS('fill', 'rgb(237, 121, 149)');
+  const card = await button.boundingBox();
+  expect(Math.round(card!.width)).toBe(132);
+  expect(Math.round(card!.height)).toBe(38);
+  await page.locator('.hero').screenshot({ path: testInfo.outputPath('favorite-heart.png') });
+});
+
+
+test('visual icon choices use hearts automatically only for favorites and preserve saved photos', async ({ page }, testInfo) => {
+  await fakeGateway(page);
+  await page.goto('/');
+  await openCreateForm(page);
+  await page.getByRole('button', { name: 'Use Leaf icon', exact: true }).click();
+  await expect(page.locator('[name="coffeeIcon"]')).toHaveValue('leaf');
+  // A synced setting arriving from the gateway re-renders the shell under the open draft.
+  await expect(page.locator('#top-clock')).toBeVisible();
+  await page.evaluate(() => fetch('/api/v1/store/beanie/beanie.settings.topbar-clock', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify('false')
+  }));
+  await expect(page.locator('#top-clock')).toHaveCount(0, { timeout: 12000 });
+  await expect(page.getByRole('button', { name: 'Use Leaf icon', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[name="coffeeIcon"]')).toHaveValue('leaf');
+  await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
+  await expect(page.locator('.bean-row-image [data-icon="leaf"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit coffee', exact: true }).click();
+  const automatic = page.getByRole('button', { name: 'Use Automatic icon', exact: true });
+  await automatic.click();
+  await expect(page.locator('[name="coffeeIcon"]')).toHaveValue('');
+  await expect(page.locator('.bean-row-image [data-icon="heart"]')).toHaveCount(0);
+  await page.locator('[data-action="toggle-favorite-bean"]').click();
+  await expect(automatic.locator('[data-icon="heart"]')).toBeVisible();
+  await expect(page.locator('.bean-row-image [data-icon="heart"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Use Sun icon', exact: true }).click();
+  await expect(page.locator('.bean-row-image [data-icon="sun"]')).toBeVisible();
+  await page.locator('[data-action="toggle-favorite-bean"]').click();
+  await expect(page.locator('.bean-row-image [data-icon="sun"]')).toBeVisible();
+  await automatic.click();
+  await expect(page.locator('.bean-row-image [data-icon="heart"]')).toHaveCount(0);
+  await page.locator('[data-action="bean-image-upload"]:not([capture])').setInputFiles({
+    name: 'coffee.jpg', mimeType: 'image/jpeg',
+    buffer: await import('node:fs/promises').then((fs) => fs.readFile(new URL('../fixtures/coffee.jpg', import.meta.url)))
+  });
+  await expect(page.locator('.bean-row-image img')).toBeVisible();
+  await page.getByRole('button', { name: 'Use Mountain icon', exact: true }).click();
+  await expect(page.locator('.bean-row-image [data-icon="mountain"]')).toBeVisible();
+  await expect(page.locator('.bean-row-image img')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Use saved coffee photo', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('coffee-icon-choices.png') });
+  await page.getByRole('button', { name: 'Use saved coffee photo', exact: true }).click();
+  await expect(page.locator('.bean-row-image img')).toBeVisible();
 });

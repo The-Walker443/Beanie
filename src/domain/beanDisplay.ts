@@ -118,6 +118,8 @@ export interface RotationInput {
   /** Last-shot timestamp per bean — the primary recency signal. */
   beanUsageAt: Readonly<Record<string, number>>;
   limit?: number;
+  /** Favorites keep their slots even when selected; recent coffees are hidden. */
+  favoritesOnly?: boolean;
 }
 
 /**
@@ -143,6 +145,12 @@ export function rotationBeans(input: RotationInput): Bean[] {
   const limit = input.limit ?? 2;
   if (limit <= 0) return [];
   const byId = new Map(input.beans.map((bean) => [bean.id, bean]));
+  if (input.favoritesOnly) {
+    return [...new Set(input.favoriteBeanIds)]
+      .map((id) => byId.get(id))
+      .filter((bean): bean is Bean => Boolean(bean && !bean.archived))
+      .slice(0, limit);
+  }
   const usageRecency = [...input.beans]
     .filter((bean) => (input.beanUsageAt[bean.id] ?? 0) > 0)
     .sort((a, b) => (input.beanUsageAt[b.id] ?? 0) - (input.beanUsageAt[a.id] ?? 0))

@@ -103,7 +103,8 @@ run('workbench hero renders one-tap rotation tiles docked after the facts', () =
   // Tiles show the bean name only; the full roaster label lives in the
   // tooltip/aria, and pinned tiles carry a star glyph.
   includes(html, '<span class="hero-rotation-name">Decaf &lt;Cauca&gt;</span>');
-  includes(html, 'hero-rotation-fav');
+  excludes(html, 'aria-label="Profile presets"');
+  excludes(html, 'Current bag');
   includes(html, 'title="Switch to La &quot;Palma&quot; Decaf &lt;Cauca&gt;"');
   includes(html, 'aria-label="Switch to Rwanda Simbi"');
   excludes(html, '<small>');

@@ -1,3 +1,5 @@
+import { selectDraftCoffeeIcon, syncDraftCoffeeIcon } from './render/coffeeAppearanceForm';
+import { screensaverWakeLockFrame } from './domain/screensaver';
 import type {
   Bean,
   BeanBatch,
@@ -104,6 +106,7 @@ import {
 
 } from './domain/storage';
 import { rotationBeans } from './domain/beanDisplay';
+import { COFFEE_ICONS, beanDisplayName, beanIcon, beanImage } from './domain/beanAppearance';
 import {
   demoBatches,
   demoBeans,
@@ -190,7 +193,7 @@ import {
 import { demoSettingsBundle, type SettingsBundle } from './domain/settingsModel';
 import type { SettingsResourceStates } from './domain/resourceState';
 import type { DecentAccountStatus, DisplayState } from './api/settings';
-import { displayWakeLockRequestFrame, readDisplayState } from './api/settings';
+import { readDisplayState } from './api/settings';
 import { createSettingsController } from './controllers/settingsController';
 import { SettingsMutationFlow } from './controllers/settingsMutationFlow';
 import { MachineSettingsFlow } from './controllers/machineSettingsFlow';
@@ -742,6 +745,9 @@ function isPhoneTab(value: string | undefined): value is PhoneTab {
 function isSettingsMachineState(value: string | undefined): value is MachineState {
   return value === 'descaling' || value === 'sleeping';
 }
+
+/** Fixed-width bag slots in the workbench hero dock, favorites first. */
+const HERO_DOCK_SLOTS = 3;
 
 export class BeanieApp {
   private readonly gatewayMutations = new GatewayMutationCoordinator<string>();
@@ -1685,7 +1691,7 @@ export class BeanieApp {
         this.telemetryStore.ingest('display', snapshot);
       },
       onOpen: () => {
-        this.displayStream.send(displayWakeLockRequestFrame);
+        this.displayStream.send(screensaverWakeLockFrame(this.state.settingsPreferences.screensaverMode));
       },
       onFailure: (failure) => {
         if (failure.phase === 'decode') console.warn('[Beanie] Bad display frame', failure.error);
@@ -2039,6 +2045,7 @@ export class BeanieApp {
     this.startupAuthorityRevision += 1;
     this.shotCacheGeneration += 1;
     this.startupFlow.dispose();
+    this.beanInventoryBrowser.reset();
     setStorePushHandler(null);
     this.presentationActivity.dispose();
     this.disposeLiveStreams();
@@ -3156,6 +3163,14 @@ export class BeanieApp {
       this.setState({ busy: true, status: 'Stopping machine' });
       return this.finishMachineActionOutcome(await this.machineActions.stopSafely());
     }
+    // A hydrated or restored draft can differ from the last staged workflow.
+    // The coffee button must capture the recipe the controls currently show.
+    const candidate = state === 'espresso' ? this.currentRecipeCandidate() : null;
+    if (state === 'espresso' && !candidate?.draft.profile) {
+      this.setState({ status: 'Choose a coffee and profile before starting' });
+      return false;
+    }
+    if (candidate) this.machineWorkflowCommands.stageDesired(candidate.workflow);
     const workflow = this.machineWorkflowCommands.desiredOr(this.state.workflow);
     const preparedCalibration = state === 'espresso'
       ? this.flowCalibrator.resolvedForProfile(workflow?.profile?.title ?? null)
@@ -3174,7 +3189,14 @@ export class BeanieApp {
         : { flowMultiplier: preparedCalibration, persist: !this.machineSettings.local }
     });
     if (started.type !== 'queued') return this.finishMachineActionOutcome(started);
-    this.setState({ busy: true, status: started.status });
+    // The exact start transaction now owns this recipe. A pending debounce or
+    // older apply response must not rewrite it once the shot has started.
+    if (candidate) this.recipeApply.cancel(new Error('Recipe captured for shot start'));
+    this.setState({
+      busy: true,
+      ...(candidate ? { applyState: 'stale' as const } : {}),
+      status: started.status
+    });
     return this.finishMachineActionOutcome(await started.completion);
   }
 
@@ -4937,6 +4959,21 @@ export class BeanieApp {
     return {
       // One-tap coffee switch from a hero rotation tile. Same semantics as
       // picking the bean in the picker: swap coffee + recipe and apply it.
+      'bean-image-remove': async ({ id }) => {
+        if (id) await this.beanInventoryBrowser.saveBeanAppearance(id, { image: null, appearanceMode: 'icon' });
+      },
+      'choose-coffee-icon': async ({ el, id, value }) => {
+        const chosen = value ?? '';
+        if (chosen && !COFFEE_ICONS.some((name) => name === chosen)) return;
+        if (id) await this.beanInventoryBrowser.saveBeanAppearance(id, { icon: chosen || null, appearanceMode: 'icon' });
+        else selectDraftCoffeeIcon(el.closest<HTMLFormElement>('form'), chosen);
+      },
+      'use-coffee-photo': async ({ id }) => {
+        if (id) await this.beanInventoryBrowser.saveBeanAppearance(id, { appearanceMode: 'photo' });
+      },
+      'edit-bean-appearance': async ({ id }) => {
+        if (id) await this.beanInventoryBrowser.openAppearance(id);
+      },
       'switch-bean': async ({ id }) => {
         if (!id || id === this.state.selectedBeanId) return;
         this.setState({ secondTapHint: null });
@@ -5186,6 +5223,9 @@ export class BeanieApp {
         if (isThemePreference(el.dataset.value)) {
           this.machineSettings.updatePreferences({ theme: el.dataset.value });
         }
+      },
+      'settings-bag-shortcuts': ({ value }) => {
+        if (value === 'rotation' || value === 'favorites') this.machineSettings.updatePreferences({ bagShortcuts: value });
       },
       'settings-ui-scale': ({ el }) => {
         if (isUIScalePreference(el.dataset.value)) {
@@ -5689,6 +5729,18 @@ export class BeanieApp {
       if (files.length > 0) void this.scannerFlow.addScannerPhotos(files);
       return;
     }
+    if (target.dataset.action === 'bean-image-upload') {
+      const input = target as HTMLInputElement;
+      const file = input.files?.[0];
+      const beanId = input.dataset.beanId;
+      input.value = '';
+      if (file && beanId) await this.beanInventoryBrowser.importBeanImage(beanId, async () => {
+        const result = await this.imageTranscoder.transcode(file, { maxEdge: 480, maxPixels: 480 * 480, mimeType: 'image/jpeg', quality: 0.78 });
+        if (result.dataUrl.length > 150_000) throw new Error('Image too large');
+        return result.dataUrl;
+      });
+      return;
+    }
     if (target.dataset.action === 'bean-picker-batch-field') {
       const form = target.closest<HTMLFormElement>('[data-form="bean-picker-batch"]');
       const submission = form ? readBeanInventoryForm(form) : null;
@@ -5698,7 +5750,9 @@ export class BeanieApp {
     if (target.dataset.action === 'bean-prefill') {
       const select = target as HTMLSelectElement;
       const bean = this.state.beans.find((item) => item.id === select.value) ?? null;
-      prefillBeanInventoryForm(select.closest<HTMLFormElement>('form'), bean);
+      const form = select.closest<HTMLFormElement>('form');
+      prefillBeanInventoryForm(form, bean);
+      syncDraftCoffeeIcon(form);
       select.value = '';
       return;
     }
@@ -6623,7 +6677,7 @@ export class BeanieApp {
     const avgDose = this.averageDoseIn();
     const shotsLeft = remaining != null && avgDose != null ? Math.floor(remaining / avgDose) : null;
     return {
-      beanName: bean.name?.trim() || beanLabel(bean),
+      beanName: beanDisplayName(bean, this.state.batchesByBean[bean.id] ?? []) ?? bean.name,
       roaster: bean.roaster?.trim() || null,
       // Compact "65d" / "65d · 40a" badge form — the hero row has no width to
       // spare for prose, and the picker already teaches the d/a vocabulary.
@@ -6631,24 +6685,38 @@ export class BeanieApp {
       remaining: remaining == null ? null : formatGrams(remaining),
       shotsLeft: shotsLeft == null ? null : `~${shotsLeft} shot${shotsLeft === 1 ? '' : 's'}`,
       beanId: bean.id,
-      rotation
+      rotation,
+      image: beanImage(bean, this.state.batchesByBean[bean.id] ?? []),
+      iconName: beanIcon(bean, this.state.batchesByBean[bean.id] ?? [], this.state.favoriteBeans.includes(bean.id))
     };
   }
 
   private heroRotationTiles(selected: Bean | null): WorkbenchHeroViewModel['rotation'] {
     const favorites = new Set(this.state.favoriteBeans);
-    return rotationBeans({
+    const input = {
       beans: this.state.beans,
       selectedBeanId: selected?.id ?? null,
       favoriteBeanIds: this.state.favoriteBeans,
       recentBeanIds: readRecentBeanIds(),
       beanUsageAt: this.state.beanUsageAt
-    }).map((bean) => ({
-      id: bean.id,
-      name: bean.name?.trim() || beanLabel(bean),
-      label: beanLabel(bean),
-      favorite: favorites.has(bean.id)
-    }));
+    };
+    const pinned = rotationBeans({ ...input, favoritesOnly: true, limit: this.state.favoriteBeans.length });
+    const other = this.state.settingsPreferences.bagShortcuts === 'favorites' ? [] : rotationBeans({
+      ...input, beans: this.state.beans.filter((bean) => !favorites.has(bean.id)), favoriteBeanIds: []
+    });
+    // The dock's fixed-width slots fit three beside the facts on the tablet.
+    return [...pinned, ...other].slice(0, HERO_DOCK_SLOTS).map((bean) => {
+      const batches = this.state.batchesByBean[bean.id] ?? [];
+      return {
+        id: bean.id,
+        image: beanImage(bean, batches),
+        name: beanDisplayName(bean, batches) ?? bean.name,
+        label: beanDisplayName(bean, batches) ?? bean.name,
+        iconName: beanIcon(bean, this.state.batchesByBean[bean.id] ?? [], this.state.favoriteBeans.includes(bean.id)),
+        selected: bean.id === selected?.id,
+        favorite: favorites.has(bean.id)
+      };
+    });
   }
 
   // Average dose-in across the bean's loaded shots (state.shots is already
@@ -7435,7 +7503,10 @@ export class BeanieApp {
     if (beanSelectionChanged || batchSelectionChanged) {
       this.selectionRevision += 1;
     }
+    const saverModeChanged = next.settingsPreferences !== undefined &&
+      next.settingsPreferences.screensaverMode !== this.state.settingsPreferences.screensaverMode;
     this.state = { ...this.state, ...next };
+    if (saverModeChanged) this.displayStream.send(screensaverWakeLockFrame(this.state.settingsPreferences.screensaverMode));
     this.render();
   }
 

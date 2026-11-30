@@ -1,3 +1,4 @@
+import { beanAppearance } from '../domain/beanAppearance';
 import type { Bean } from '../api/types';
 import {
   beanFieldsFromForm,
@@ -21,6 +22,12 @@ export function readBeanInventoryForm(
       type: 'bean',
       editingId: form.dataset.id || null,
       fields: beanFieldsFromForm(data),
+      appearance: {
+        ...(data.has('displayName') ? { displayName: textOrNull(data.get('displayName')) } : {}),
+        ...(data.has('coffeeIcon') ? { icon: textOrNull(data.get('coffeeIcon')) } : {}),
+        ...(data.get('appearanceMode') === 'icon' || data.get('appearanceMode') === 'photo'
+          ? { appearanceMode: data.get('appearanceMode') as 'icon' | 'photo' } : {})
+      },
       prefillBeanId: prefillBeanId || null,
       firstStock: readBatchFields(data)
     };
@@ -66,6 +73,10 @@ export function prefillBeanInventoryForm(
   set('region', bean.region);
   set('processing', bean.processing);
   set('notes', bean.notes);
+  const appearance = beanAppearance(bean);
+  for (const name of ['displayName']) set(name, appearance[name]);
+  set('coffeeIcon', appearance.icon);
+  set('appearanceMode', appearance.appearanceMode);
 }
 
 function readBatchFields(data: FormData): BeanBatchFormFields {

@@ -20,6 +20,7 @@ export const SETTINGS_STORE_NAMESPACE = 'beanie';
 // In particular, never add the Gemini API key here: storage.ts owns its
 // device-local value and deletes the historic gateway copy during migration.
 export const uiScaleKey = 'beanie.settings.ui-scale';
+export const bagShortcutsKey = 'beanie.settings.bag-shortcuts';
 export const waterSoftKey = 'beanie.settings.water-soft-ml';
 export const wakeAppZoneEnabledKey = 'beanie.settings.wake-app-zone';
 export const wakeAppZonePositionKey = 'beanie.settings.wake-app-zone-position';
@@ -49,6 +50,7 @@ const inputDialogRecentKeys = inputDialogRecentKinds.map((kind) => `${inputDialo
 
 export const SYNCED_SETTING_KEYS: readonly string[] = [
   uiScaleKey,
+  bagShortcutsKey,
   waterSoftKey,
   wakeAppZoneEnabledKey,
   wakeAppZonePositionKey,

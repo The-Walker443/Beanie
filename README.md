@@ -18,6 +18,8 @@ instead of messier.
 
 Beanie is still early, so feedback is very welcome.
 
+![Beanie home screen: the active bean's recipe, its shot history, and the selected shot's graph](docs/screenshots/home.png)
+
 ## What Beanie Does
 
 1. Opens on the last active bean and its current recipe.
@@ -25,6 +27,37 @@ Beanie is still early, so feedback is very welcome.
 3. Restore the saved setup for that bean: profile, dose, yield, temperature, grinder, and grind setting.
 4. Review previous shots for that bean with compact shot graphs.
 5. Adjust the recipe, pull another shot, and save what worked.
+
+## Coffee names, appearance, and shortcuts
+
+Each coffee has one optional display name, used throughout Beanie.
+Its name, icon, and photo apply to every bag of those beans. Each coffee gets a
+stable default icon. Automatic uses a heart for favorites and ordinary icons
+for other coffees. Tap the coffee's icon at the top of the workbench to open
+the appearance editor, where a visual grid offers 25 icon choices. You can also
+take or choose a photo. Uploaded photos are reduced to thumbnails and appear in
+the coffee picker and the bag buttons.
+Choosing an icon switches to it while retaining the saved photo for reuse.
+
+The top of the workbench is one row: the current coffee, its stock facts, and
+up to three bag buttons at the right edge, favorites first. Settings > App >
+Bag shortcuts chooses between favorites and recent bags, or favorites only.
+
+Choose Android screensaver under Sleep screen to allow Android's own idle
+timer and photo app to take over while the machine sleeps. Configure the delay
+in Android Settings > Display > Screen timeout, and select the photo app under
+Screen saver. Brightness for this mode belongs to the selected Android app.
+
+## Screenshots
+
+Screenshots are from Beanie's demo mode on a 1340×800 tablet screen.
+
+| | |
+| --- | --- |
+| ![Live shot with the previous shot as a ghost overlay](docs/screenshots/live-shot.png) | ![Bean picker with roasters, beans, and bags on hand](docs/screenshots/bean-picker.png) |
+| **Live shot**: pressure, flow, weight, and temperature as the shot runs, with a reference shot ghosted behind it. | **Choose coffee**: every bean with its bags on hand; freeze, edit, or finish a bag. |
+| ![Steam, hot water, and flush presets](docs/screenshots/steam-water-flush.png) | ![Settings with the theme picker](docs/screenshots/themes.png) |
+| **Steam · Water · Flush**: named presets for milk, drinks, and cleaning. | **Settings**: themes, screensaver, clock, and more. |
 
 ## Install
 

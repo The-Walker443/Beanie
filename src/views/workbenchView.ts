@@ -28,16 +28,21 @@ export interface WorkbenchHeroViewModel {
   remaining: string | null;
   shotsLeft: string | null;
   beanId: string | null;
-  /** One-tap switch tiles for the other beans in rotation (may be empty). */
+  /** Fixed favorites and recent bag shortcuts (may be empty), at most three. */
   rotation: WorkbenchRotationTile[];
+  image?: string | null;
+  iconName?: string;
 }
 
 export interface WorkbenchRotationTile {
+  image?: string | null;
   id: string;
   name: string;
   /** Full "Roaster Name" label for the tooltip/aria — the button shows name only. */
   label: string;
   favorite: boolean;
+  iconName?: string;
+  selected?: boolean;
 }
 
 export interface WorkbenchRecipeViewModel {
@@ -199,25 +204,30 @@ export function renderTopbar(model: WorkbenchTopbarViewModel): string {
   `;
 }
 
-// The hero row is one shared hit area for the bean picker (the wrapper div
-// carries the action, so gaps between children still open it) with the
-// rotation dock opting out via its own switch-bean action. The title and
-// facts are real buttons so the picker stays reachable for keyboard/AT users.
-// The dock sits at the fixed right edge with fixed-width slots so the switch
-// targets never move when the (variable-width) bean name or facts change.
+// One fixed-height row: the current coffee (its icon or photo opens the
+// appearance editor, the title opens the picker), its stock facts, and a dock
+// of fixed-width bag slots at the right edge. The wrapper div carries the
+// picker action so gaps between children still open it; the dock opts out via
+// its own switch-bean action. Fixed slots keep the switch targets in place no
+// matter how long the bean name or facts are.
 export function renderHero(model: WorkbenchHeroViewModel): string {
   const rotation = model.rotation.length === 0
     ? ''
     : `<span class="hero-rotation">${model.rotation.map(renderRotationTile).join('')}</span>`;
   return `
     <div class="hero panel ${model.rotation.length > 0 ? 'has-rotation' : ''}" data-action="open-bean-picker">
-      <button class="hero-open" data-action="open-bean-picker" aria-label="Choose bean" title="Choose bean">
-        <span class="bean-title">
-          <span class="bean-name">${escapeHtml(model.beanName)}</span>
-          ${model.roaster ? `<span class="bean-roaster">${escapeHtml(model.roaster)}</span>` : ''}
-          ${icon('chevron-down')}
-        </span>
-      </button>
+      <div class="hero-current">
+        <button class="hero-appearance" data-action="edit-bean-appearance" data-id="${escapeAttr(model.beanId ?? '')}" aria-label="Change coffee icon or photo" title="Change coffee icon or photo" ${model.beanId ? '' : 'disabled'}>
+          ${model.image ? `<img class="hero-bag-image" src="${escapeAttr(model.image)}" alt="Current bag" width="42" height="42" />` : `<span class="hero-bag-image hero-image-placeholder" aria-hidden="true">${icon(model.iconName ?? 'bean')}</span>`}
+          <span class="hero-appearance-edit" aria-hidden="true">${icon('pencil')}</span>
+        </button>
+        <button class="hero-open" data-action="open-bean-picker" aria-label="Choose bean" title="Choose bean">
+          <span class="hero-current-copy">
+            <span class="bean-title"><span class="bean-name">${escapeHtml(model.beanName)}</span>${icon('chevron-down')}</span>
+            ${model.roaster ? `<span class="hero-current-detail">${escapeHtml(model.roaster)}</span>` : ''}
+          </span>
+        </button>
+      </div>
       <button class="hero-facts" data-action="open-bean-picker" aria-label="Choose bean" title="Choose bean">
         ${model.remaining ? `<span class="hero-remaining">${escapeHtml(model.remaining)}</span>` : ''}
         ${model.shotsLeft ? `<span class="hero-shots">${escapeHtml(model.shotsLeft)}</span>` : ''}
@@ -230,12 +240,7 @@ export function renderHero(model: WorkbenchHeroViewModel): string {
 }
 
 function renderRotationTile(tile: WorkbenchRotationTile): string {
-  return `
-    <button class="hero-rotation-tile" data-action="switch-bean" data-id="${escapeAttr(tile.id)}" aria-label="Switch to ${escapeAttr(tile.label)}" title="Switch to ${escapeAttr(tile.label)}">
-      ${tile.favorite ? '<span class="hero-rotation-fav" aria-hidden="true">★</span>' : ''}
-      <span class="hero-rotation-name">${escapeHtml(tile.name)}</span>
-    </button>
-  `;
+  return `<button class="hero-rotation-tile" aria-pressed="${tile.selected === true}" data-action="switch-bean" data-id="${escapeAttr(tile.id)}" aria-label="Switch to ${escapeAttr(tile.label)}" title="Switch to ${escapeAttr(tile.label)}">${tile.image ? `<img class="hero-shortcut-image" src="${escapeAttr(tile.image)}" alt="" width="26" height="26" />` : icon(tile.iconName ?? 'bean')}<span class="hero-rotation-name">${escapeHtml(tile.name)}</span></button>`;
 }
 
 // Which recipe control carries a staged Derek change, per dial-in parameter.

@@ -168,6 +168,38 @@ await run('bean inventory form adapter produces a typed, trimmed bean submission
   }
 });
 
+await run('closing the coffee editor fences a photo that is still decoding', async () => {
+  const harness = createHarness();
+  let finish!: (value: string) => void;
+  const decoding = new Promise<string>((resolve) => { finish = resolve; });
+  const importing = harness.flow.importBeanImage('bean-1', () => decoding);
+  harness.flow.close();
+  finish('data:image/jpeg;base64,AAAA');
+  await importing;
+  equal(harness.inventoryRequests.length, 0);
+});
+
+await run('a coffee photo update preserves its nickname and other skin metadata', async () => {
+  const harness = createHarness();
+  const bean = harness.state.beans[0]!;
+  bean.extras = { workflowSkin: { name: 'Original' }, beanie: { displayName: 'Morning bag', icon: 'sun' } };
+  await harness.flow.saveBeanAppearance('bean-1', { image: 'data:image/jpeg;base64,AAAA' });
+  const extras = harness.beanUpdates[0]?.fields.extras;
+  equal((extras?.beanie as Record<string, unknown>)?.displayName, 'Morning bag');
+  equal((extras?.beanie as Record<string, unknown>)?.image, 'data:image/jpeg;base64,AAAA');
+  equal((extras?.workflowSkin as Record<string, unknown>)?.name, 'Original');
+});
+
+await run('rapid coffee appearance choices settle in order instead of dropping the latest choice', async () => {
+  const harness = createHarness();
+  await Promise.all([
+    harness.flow.saveBeanAppearance('bean-1', { icon: 'sun', appearanceMode: 'icon' }),
+    harness.flow.saveBeanAppearance('bean-1', { icon: 'leaf', appearanceMode: 'icon' })
+  ]);
+  equal(harness.beanUpdates.length, 2);
+  equal((harness.state.beans[0]?.extras?.beanie as Record<string, unknown>)?.icon, 'leaf');
+});
+
 function createHarness(): {
   state: MutableSnapshot;
   flow: BeanInventoryBrowserFlow;

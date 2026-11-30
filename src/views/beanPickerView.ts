@@ -1,3 +1,4 @@
+import { COFFEE_ICONS, automaticCoffeeIcon, coffeeIconLabel, beanAppearance, beanDisplayName, beanIcon, beanImage, beanSavedImage } from '../domain/beanAppearance';
 import type { Bean, BeanBatch } from '../api/types';
 import {
   batchStorageEvents,
@@ -44,6 +45,8 @@ export interface BeanPickerViewModel {
   formNumbers?: Record<string, string>;
   secondTapHint: { kind: 'shot' | 'bean' | 'profile'; id: string } | null;
   averageDoseIn?: number | null;
+  /** Disables the add submits, which the flow ignores while busy. */
+  busy?: boolean;
 }
 
 export function renderBeanPickerModal(model: BeanPickerViewModel): string {
@@ -86,6 +89,7 @@ export function renderBeanPickerModal(model: BeanPickerViewModel): string {
                                 favorite: favorites.has(bean.id),
                                 secondTapHint: model.secondTapHint,
                                 batches: model.batchesByBean[bean.id] ?? [],
+                                selectedBatchId: bean.id === model.selectedBeanId ? model.selectedBatchId : null,
                                 averageDoseIn: model.averageDoseIn ?? null
                               })
                             )
@@ -109,6 +113,7 @@ function renderBeanPickerRow(
     favorite: boolean;
     secondTapHint: BeanPickerViewModel['secondTapHint'];
     batches: BeanBatch[];
+    selectedBatchId?: string | null;
     averageDoseIn: number | null;
   }
 ): string {
@@ -117,12 +122,16 @@ function renderBeanPickerRow(
   const status = options.current ? 'Current' : armed ? 'Tap again' : '';
   const origin = bean.country ? `<small>${escapeHtml(bean.country)}</small>` : '';
   const meta = beanRowMeta(options.batches, options.averageDoseIn);
+  const image = beanImage(bean, options.batches);
   return `
     <button id="bean-${escapeAttr(bean.id)}" class="bean-row ${options.focused ? 'active' : ''} ${armed || hint ? 'has-second-tap-hint' : ''}" data-action="inspect-bean" data-id="${escapeAttr(bean.id)}">
-      <span>
+      <span class="bean-row-image" aria-hidden="true">${image
+        ? `<img src="${escapeAttr(image)}" alt="" width="48" height="48" />`
+        : icon(beanIcon(bean, options.batches, options.favorite))}</span>
+      <span class="bean-row-copy">
         ${origin}
         <b>${escapeHtml(bean.roaster)}</b>
-        <strong>${options.favorite ? '<span class="bean-row-fav">★</span> ' : ''}${escapeHtml(bean.name)}</strong>
+        <strong>${options.favorite ? '<span class="bean-row-fav">★</span> ' : ''}${escapeHtml(beanDisplayName(bean, options.batches) ?? bean.name)}</strong>
         ${meta ? `<small class="bean-row-meta">${escapeHtml(meta)}</small>` : ''}
       </span>
       ${status ? `<em class="bean-row-action ${options.current ? 'current' : armed ? 'armed' : ''}">${escapeHtml(status)}</em>` : ''}
@@ -147,7 +156,7 @@ function renderBeanPickerInspector(model: BeanPickerViewModel): string {
   if (model.mode === 'create' || !bean) {
     return `
       <div class="bean-picker-inspector">
-        ${renderBeanPickerBeanForm(null, model.prefillBeans, model.formNumbers ?? {})}
+        ${renderBeanPickerBeanForm(null, model.prefillBeans, model.formNumbers ?? {}, { busy: model.busy })}
       </div>
     `;
   }
@@ -180,7 +189,7 @@ function renderBeanPickerInspector(model: BeanPickerViewModel): string {
             <button type="button" class="icon-button bean-picker-edit-icon" data-action="toggle-bean-details" data-id="${escapeAttr(bean.id)}" aria-expanded="${editingDetails ? 'true' : 'false'}" aria-label="Edit coffee" title="Edit coffee">${icon('pencil')}</button>
             <button type="button" class="bean-fav ${favorite ? 'on' : ''}" data-action="toggle-favorite-bean" data-id="${escapeAttr(bean.id)}" aria-pressed="${favorite}" aria-label="${favorite ? 'Unfavorite' : 'Favorite'} ${escapeAttr(beanLabel(bean))}" title="${favorite ? 'Remove from favorites' : 'Add to favorites'}">${favorite ? '★' : '☆'}</button>
           </div>
-          ${editingDetails ? renderBeanPickerBeanForm(bean, model.prefillBeans, model.formNumbers ?? {}, { showHeader: false }) : ''}
+          ${editingDetails ? renderBeanPickerBeanForm(bean, model.prefillBeans, model.formNumbers ?? {}, { showHeader: false, batches, favorite }) : ''}
         </div>
       </div>
       <div class="bean-picker-batches">
@@ -195,7 +204,7 @@ function renderBeanPickerInspector(model: BeanPickerViewModel): string {
           </div>
         </div>
         ${model.draftBatchBeanId === bean.id
-          ? renderBeanPickerBatchDraft(bean, latest, model.formNumbers ?? {}, model.draftBatch ?? null)
+          ? renderBeanPickerBatchDraft(bean, latest, model.formNumbers ?? {}, model.draftBatch ?? null, model.busy ?? false)
           : ''}
         ${
           batches.length === 0
@@ -438,11 +447,12 @@ function renderBeanPickerBeanForm(
   bean: Bean | null,
   prefillBeans: Bean[],
   formNumbers: Record<string, string>,
-  options: { showHeader?: boolean } = {}
+  options: { showHeader?: boolean; batches?: BeanBatch[]; favorite?: boolean; busy?: boolean } = {}
 ): string {
   const editing = bean != null;
   const dataId = editing ? ` data-id="${escapeAttr(bean.id)}"` : '';
   const showHeader = options.showHeader ?? true;
+  const batches = options.batches ?? [];
   return `
     <form class="bean-picker-bean-form ${editing ? '' : 'bean-picker-create-form'}" data-form="bean-picker-bean"${dataId}>
       ${
@@ -459,6 +469,12 @@ function renderBeanPickerBeanForm(
           : ''
       }
       ${editing ? '' : `<input type="hidden" name="prefillBeanId" value="" />${beanPrefillSelect(prefillBeans)}`}
+      <div class="coffee-appearance-fields">
+        <p class="coffee-appearance-hint">Name, icon, and photo apply to every bag of this coffee.</p>
+        <label class="coffee-name-field">Display name (optional)<input data-action="bean-picker-bean-field" name="displayName" autocomplete="off" placeholder="${escapeAttr(bean?.name ?? 'e.g. Morning espresso')}" value="${escapeAttr(bean ? beanDisplayName(bean, batches) ?? '' : '')}" /></label>
+        ${renderCoffeeIconPicker(bean, batches, options.favorite ?? false)}
+        ${bean ? renderCoffeePhotoEditor(bean, batches) : ''}
+      </div>
       <div class="bean-picker-fields">
         <label>Roaster<input data-action="bean-picker-bean-field" name="roaster" required autocomplete="off" value="${escapeAttr(editing ? bean.roaster : '')}" /></label>
         <label>Coffee<input data-action="bean-picker-bean-field" name="name" required autocomplete="off" value="${escapeAttr(editing ? bean.name : '')}" /></label>
@@ -473,11 +489,37 @@ function renderBeanPickerBeanForm(
           ? ''
           : `<div class="bean-picker-form-actions">
               <button type="button" class="secondary-button compact" data-action="close-modal"><span>Cancel</span></button>
-              <button type="submit" class="primary-button compact">${icon('check')}<span>Add coffee</span></button>
+              <button type="submit" class="primary-button compact" ${options.busy ? 'disabled' : ''}>${icon('check')}<span>Add coffee</span></button>
             </div>`
       }
     </form>
   `;
+}
+
+function renderCoffeeIconPicker(bean: Bean | null, batches: BeanBatch[], favorite: boolean): string {
+  const appearance = beanAppearance(bean ?? {}, batches);
+  const current = COFFEE_ICONS.some((name) => name === appearance.icon) ? appearance.icon as string : '';
+  const usingPhoto = bean != null && beanImage(bean, batches) != null;
+  const choice = (value: string, label: string, glyph: string) => `<button type="button" class="coffee-icon-choice" data-action="choose-coffee-icon" data-id="${escapeAttr(bean?.id ?? '')}" data-value="${value}" aria-label="Use ${label} icon" aria-pressed="${!usingPhoto && current === value}">${icon(glyph)}<span>${label}</span></button>`;
+  return `<fieldset class="coffee-icon-picker"><legend>Coffee icon</legend>
+    <input type="hidden" name="coffeeIcon" value="${escapeAttr(current)}" />
+    <input type="hidden" name="appearanceMode" value="${escapeAttr(String(appearance.appearanceMode ?? ''))}" />
+    <div class="coffee-icon-options" role="group" aria-label="Coffee icons">
+      ${choice('', 'Automatic', automaticCoffeeIcon(bean?.id ?? '', favorite))}
+      ${COFFEE_ICONS.map((name) => choice(name, coffeeIconLabel(name), name)).join('')}
+    </div>
+    <p class="coffee-icon-help">Automatic uses a heart for favorites. Choose any icon or use a photo.</p>
+  </fieldset>`;
+}
+
+function renderCoffeePhotoEditor(bean: Bean, batches: BeanBatch[]): string {
+  const image = beanSavedImage(bean, batches);
+  return `<div class="bag-image-editor">
+    ${image ? `<button type="button" class="coffee-photo-choice" data-action="use-coffee-photo" data-id="${escapeAttr(bean.id)}" aria-label="Use saved coffee photo" aria-pressed="${beanImage(bean, batches) != null}"><img src="${escapeAttr(image)}" alt="Saved coffee photo" width="64" height="64" /><span>Use photo</span></button>` : ''}
+    <label class="secondary-button compact"><input type="file" accept="image/*" capture="environment" data-action="bean-image-upload" data-bean-id="${escapeAttr(bean.id)}" aria-label="Take coffee photo" hidden />${icon('camera')}<span>Take photo</span></label>
+    <label class="secondary-button compact"><input type="file" accept="image/jpeg,image/png,image/webp" data-action="bean-image-upload" data-bean-id="${escapeAttr(bean.id)}" hidden />${icon('camera')}<span>${image ? 'Choose another photo' : 'Choose photo'}</span></label>
+    ${image ? `<button type="button" class="text-button" data-action="bean-image-remove" data-id="${escapeAttr(bean.id)}">Remove photo</button>` : ''}
+  </div>`;
 }
 
 function renderBeanPickerFirstStock(formNumbers: Record<string, string>): string {
@@ -507,7 +549,8 @@ function renderBeanPickerBatchDraft(
   bean: Bean,
   latest: BeanBatch | null,
   formNumbers: Record<string, string>,
-  draft: Partial<BeanBatch> | null
+  draft: Partial<BeanBatch> | null,
+  busy: boolean
 ): string {
   const weightKey = newStockFormKey(bean.id, 'weight');
   const remainingKey = newStockFormKey(bean.id, 'weightRemaining');
@@ -540,7 +583,7 @@ function renderBeanPickerBatchDraft(
       </div>
       <div class="stock-draft-actions">
         <button type="button" class="secondary-button compact" data-action="cancel-batch-draft"><span>Cancel</span></button>
-        <button type="submit" class="primary-button compact">${icon('check')}<span>Add bag</span></button>
+        <button type="submit" class="primary-button compact" ${busy ? 'disabled' : ''}>${icon('check')}<span>Add bag</span></button>
       </div>
     </form>
   `;

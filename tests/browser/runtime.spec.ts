@@ -93,3 +93,17 @@ test('gateway failure reaches an explicit, usable demo shell', async ({ page }) 
   expect(workflowWrites).toBe(0);
   expect(pageErrors).toEqual([]);
 });
+
+test('landscape tablet keeps a readable shot graph below the one-row hero', async ({ page }, testInfo) => {
+  // The machine tablet's WebView viewport.
+  await page.setViewportSize({ width: 1007, height: 602 });
+  await page.route('**/api/v1/**', (route) => route.abort('failed'));
+  await page.goto('/');
+  await expect(page.locator('#detail-canvas')).toBeVisible();
+  const hero = await page.locator('.hero').boundingBox();
+  const chart = await page.locator('#detail-canvas').boundingBox();
+  expect(hero!.height).toBeLessThanOrEqual(60);
+  expect(chart!.height).toBeGreaterThanOrEqual(220);
+  await expect(page.locator('.cafe-header, .hero-current-label, .hero-profile-preset')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('tablet-readable-graph.png') });
+});

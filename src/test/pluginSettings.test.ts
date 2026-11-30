@@ -625,6 +625,7 @@ function settingsModel(): SettingsShellModel {
     preferences: {
       theme: 'dark',
       uiScale: 'standard',
+      bagShortcuts: 'rotation',
       waterSoftLimitMl: 400,
       wakeAppZoneEnabled: false,
       wakeAppZonePosition: 'top',
