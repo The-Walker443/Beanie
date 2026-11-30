@@ -4,6 +4,29 @@
 Die Änderungen des Originals stehen in `CHANGELOG.md`. Jede Überschrift ist
 ein Release-Tag (siehe `FORK.md`, Abschnitt „Release“).
 
+## 0.3.13-fork.1 - 2026-11-30
+
+Basiert jetzt auf Beanie v0.3.13. Die Neuerungen des Originals seit v0.3.9
+stehen in `CHANGELOG.md`, die wichtigsten:
+- **v0.3.10:** Bewertungen funktionieren mit Decaid 0.8.7, die Lösung des
+  Originals für Issue #4.
+- **v0.3.11:**
+  - Kaffees mit Name, Icon und Foto;
+  - Ein-Tipp-Shortcuts für Beutel;
+  - optionales Café-Schild;
+  - besser lesbarer Shot-Graph im Querformat;
+  - Android-Bildschirmschoner;
+  - realistischere Demo-Shots.
+- **v0.3.12:** „Shot“ startet das Rezept, das auf dem Bildschirm steht.
+- **v0.3.13:** Der Kopf der Workbench ist wieder einzeilig.
+
+Im Fork:
+- Der eigene Bewertungs-Fix entfällt, es gilt die Lösung des Originals.
+- Verlaufszeilen (A1, A2) und die Entkalkungs-Erinnerung (A3) sind unverändert
+  dabei.
+- Die Entkalkungs-Erinnerung wurde dem Original als Pull Request angeboten
+  (giladger/Beanie#8).
+
 ## 0.3.9-fork.3 - 2026-10-18
 
 - **Entkalkungs-Erinnerung.** Auf der Steam · Water · Flush-Seite gibt es unter

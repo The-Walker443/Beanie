@@ -171,26 +171,51 @@ Original:
 
 **Beim Merge beachten:** Ändert das Original den Steam-Schreibweg
 (`setMachineWorkflow`), die Modal-Liste, `renderMachinePage` oder das Layout
-der Maschinen-Seite, die Andockstellen oben prüfen und auf 1280×800 im Demo
-nachmessen. Die Spalten dürfen nicht abgeschnitten werden.
+der Maschinen-Seite, die Andockstellen oben prüfen und auf 1280×800 und
+1340×800 (Tablet der Maschine) im Demo nachmessen. Die Spalten dürfen nicht
+abgeschnitten werden.
 
 **Noch offen:** Ob ein DE1 Pro den Entkalkungsmodus per API annimmt und welche
 Unterzustände er meldet, ist erst beim echten Entkalken prüfbar, zusammen mit
 dem Nutzer.
 
+**Dem Original angeboten** als [giladger/Beanie#8](https://github.com/giladger/Beanie/pull/8)
+(2026-11-30), Branch `descale-reminder` auf `origin`, erstellt auf Basis von
+v0.3.13. Die PR-Fassung hat den Stil des Originals:
+- Module heißen `src/domain/descale.ts`, `descaleWizard.ts`,
+  `src/controllers/descaleFlow.ts` (`DescaleFeature`), `src/views/descaleBar.ts`
+  und `descaleWizardView.ts`.
+- Die Keys `beanie.descale.state` und `beanie.descale.interval` stehen direkt in
+  `settingsStore.ts`.
+- Die Styles stehen in `styles.css`, dort wird die Symbol-Kachel direkt geändert.
+  Es gibt kein `fork.css`.
+
+Gilad soll den PR nach Belieben umbauen können. Deshalb bleibt die
+Fork-Fassung bis zur Entscheidung unverändert. **Wird der PR gemerged:**
+1. Beim nächsten Merge gilt die Fassung des Originals, die `fork*`-Module,
+   `forkSettingsKeys.ts` und die A3-Regeln in `fork.css` fallen weg.
+2. Eine einmalige Migration ist nötig: `beanie.fork.descale.state` und
+   `beanie.fork.descale.interval` werden nach `beanie.descale.*` kopiert, wenn
+   die neuen Keys leer sind. Sonst verliert die Maschine das erfasste Datum und
+   das Intervall.
+
+**Wird er abgelehnt oder umgebaut:** Die Fork-Fassung bleibt.
+
 ## Fixes, die im Original noch fehlen
 
-### F1 – Bewertungen auf Decaids 0–10-Skala ([giladger/Beanie#4](https://github.com/giladger/Beanie/issues/4))
+Zurzeit keine.
 
-- Seit Decaid 0.8.7 speichert der Gateway Bewertungen von 0 bis 10 und lehnt
-  größere Werte ab (HTTP 400). Die Knöpfe schreiben deshalb 2/4/6/8/10 (Bad …
-  Great).
-- Werte über 10 von älteren Gateways oder aus dem Cache rechnet
-  `src/domain/shotEnjoyment.ts` um, wie es die Decaid-Migration tut. Das gilt für
-  die Anzeige, für Dereks Shot-Beschreibung („good (8/10)“) und für den
-  Entwurf im Shot-Editor.
-- **Beim Merge:** Behebt das Original #4 selbst, gilt dessen Lösung. Die
-  Fork-Variante samt Test-Anpassungen fällt dann weg.
+**Erledigt durch das Original:** F1, Bewertungen auf Decaids 0–10-Skala
+([giladger/Beanie#4](https://github.com/giladger/Beanie/issues/4)). Gilad hat
+das Issue in v0.3.10 selbst behoben (b1cd183, `src/domain/enjoymentScale.ts`).
+Die Fork-Variante wurde vor dem Merge von v0.3.13 zurückgenommen (ff2a6aa).
+
+## Sync-Verlauf
+
+| Datum      | Original | Notizen                                                             |
+| ---------- | -------- | ------------------------------------------------------------------- |
+| 2026-10-18 | v0.3.9   | Fork angelegt                                                        |
+| 2026-11-30 | v0.3.13  | F1 zurückgenommen (im Original seit v0.3.10). Merge ohne Konflikte, A1–A3 und T1 unverändert gültig. Tablet-Größe laut Original: 1340×800. |
 
 ## Technische Fork-Änderungen
 
