@@ -190,6 +190,11 @@ v0.3.13. Die PR-Fassung hat den Stil des Originals:
 - Die Styles stehen in `styles.css`, dort wird die Symbol-Kachel direkt geändert.
   Es gibt kein `fork.css`.
 
+Die Screenshots in der PR-Beschreibung liegen auf dem Branch `pr-assets` in
+`origin`, nicht im PR. Aufgenommen sind sie im Demo-Modus bei 1340×800 mit
+Playwright und Edge (`channel: 'msedge'`, `--lang=en-US`). Den Branch erst
+löschen, wenn der PR erledigt ist, sonst fehlen die Bilder.
+
 Gilad soll den PR nach Belieben umbauen können. Deshalb bleibt die
 Fork-Fassung bis zur Entscheidung unverändert. **Wird der PR gemerged:**
 1. Beim nächsten Merge gilt die Fassung des Originals, die `fork*`-Module,
