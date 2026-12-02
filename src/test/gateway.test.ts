@@ -404,7 +404,7 @@ await run('preferred device connect uses Reaprime scan-and-connect endpoint befo
   }
 
   equal(calls.length, 2);
-  equal(calls[0]!.url, '/api/v1/devices/scan?connect=true');
+  equal(calls[0]!.url, '/api/v1/devices/scan?connect=true&connectPreferredScaleEarly=true');
   equal(calls[1]!.url, '/api/v1/devices');
 });
 

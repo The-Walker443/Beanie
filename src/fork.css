@@ -98,3 +98,27 @@
   font-weight: 800;
   color-scheme: dark light;
 }
+
+/* ---- A4: scale search feedback in the topbar ------------------------------ */
+
+/* "Searching…" pulses while Decaid scans for the preferred scale. */
+.top-stat.stat-searching strong {
+  color: var(--accent);
+  animation: fork-scale-search 1.1s ease-in-out infinite;
+}
+
+@keyframes fork-scale-search {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-stat.stat-searching strong {
+    animation: none;
+  }
+}

@@ -620,7 +620,9 @@ export const gateway = {
   },
   connectPreferredDevices: async (): Promise<DeviceInfo[]> => {
     // Reaprime's connect=true scan runs ConnectionManager's preferred/single-device policy.
-    await fetchEmpty('settings', '/api/v1/devices/scan?connect=true');
+    // Fork A4: connectPreferredScaleEarly (Decaid 0.9.3+) ends the 15 s scan as soon as the
+    // preferred scale is seen; older gateways ignore the parameter.
+    await fetchEmpty('settings', '/api/v1/devices/scan?connect=true&connectPreferredScaleEarly=true');
     return fetchJson<DeviceInfo[]>('settings', '/api/v1/devices', readDevices);
   },
   connectDevice: (deviceId: string) =>

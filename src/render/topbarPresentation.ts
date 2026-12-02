@@ -1,5 +1,6 @@
 import { waterTankMlFromMm } from '../domain/waterTank';
 import { SourceHysteresis } from '../domain/sourceHysteresis';
+import { scaleSearchPresentation, type ScaleSearchPhase } from '../domain/forkScaleSearch';
 
 export type TopbarStatusTone =
   | 'ready'
@@ -31,6 +32,8 @@ export interface TopbarPresentationInput {
   waterLevelMm: number | null | undefined;
   waterAlert?: TopbarWaterAlert;
   scale: TopbarScaleInput | null;
+  /** Fork A4: the stat's search feedback while no scale is connected. */
+  scaleSearch?: ScaleSearchPhase;
 }
 
 /** Every dynamic property that the stat's DOM owner must commit atomically. */
@@ -99,8 +102,9 @@ export class TopbarProjector {
     const groupText = temperatureText(groupC);
     const steamText = temperatureText(steamC);
     const waterText = waterTextFromMm(waterMm);
-    const scaleText = scaleTextFrom(input.scale);
-    const scaleTitle = scaleTitleFrom(input.scale);
+    const scaleSearch = scaleConnected(input.scale) ? null : scaleSearchPresentation(input.scaleSearch);
+    const scaleText = scaleSearch?.text ?? scaleTextFrom(input.scale);
+    const scaleTitle = scaleSearch?.title ?? scaleTitleFrom(input.scale);
 
     const model: TopbarViewModel = {
       machine: {
@@ -138,7 +142,7 @@ export class TopbarProjector {
         text: scaleText,
         className: classNames(
           'top-stat top-stat-button top-stat-divide',
-          scaleBatteryLow(input.scale) ? 'stat-warn' : ''
+          scaleSearch?.className ?? (scaleBatteryLow(input.scale) ? 'stat-warn' : '')
         ),
         title: scaleTitle,
         ariaLabel: `Scale: ${scaleText}. ${scaleTitle}`

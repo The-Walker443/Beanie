@@ -374,6 +374,9 @@ import {
 import { renderCleaningWizardModal as renderCleaningWizardModalView } from './views/cleaningWizardView';
 // Fork A3 (FORK.md): descaling reminder and guided descale.
 import { ForkDescaleFeature } from './controllers/forkDescaleFlow';
+// Fork A4 (FORK.md): faster scale search with feedback in the topbar stat.
+import { ScaleSearchFlow } from './controllers/forkScaleSearchFlow';
+import { nextScaleSearchPhase, type ScaleSearchPhase } from './domain/forkScaleSearch';
 import { renderDescaleBar, renderDescaleDateDialog } from './views/forkDescaleBar';
 import { renderDescaleWizardModal } from './views/forkDescaleWizardView';
 import {
@@ -674,6 +677,8 @@ export interface AppState {
   machineSettings: De1MachineSettings | null;
   machine: MachineSnapshot | null;
   scale: ScaleSnapshot | null;
+  /** Fork A4: the topbar scale stat's search feedback. */
+  scaleSearch: ScaleSearchPhase;
   waterLevel: number | null;
   liveActive: boolean;
   /** Shot ended; keep the shot screen up while the gateway finishes saving it. */
@@ -809,6 +814,18 @@ export class BeanieApp {
   // Fork A3: machine effects go through the owned paths below — the settings
   // flow for the descale state, setMachineWorkflow for steam, machineAction for
   // flush and steam.
+  private readonly scaleSearch = new ScaleSearchFlow({
+    demo: () => this.state.demo,
+    scaleConnected: () => scaleConnected(this.state.scale),
+    machineState: () => this.state.machine?.state?.state ?? null,
+    scalePowerMode: () => this.state.settingsBundle?.rea.scalePowerMode ?? null,
+    phase: () => this.state.scaleSearch,
+    setPhase: (scaleSearch, status) => this.setState({ scaleSearch, status }),
+    // A connected scale: the existing tap handler tares it.
+    tare: () => this.machineSettings.handleScaleStatTap(),
+    connectPreferred: async () =>
+      (await this.settingsController.connectPreferredDevices({ local: false, preferredScaleId: null })).devices
+  });
   private readonly forkDescale = new ForkDescaleFeature({
     now: () => new Date(),
     demo: () => this.state.demo,
@@ -1048,6 +1065,7 @@ export class BeanieApp {
     machineSettings: null,
     machine: null,
     scale: null,
+    scaleSearch: 'idle',
     waterLevel: null,
     liveActive: false,
     liveFinalizing: false,
@@ -3575,7 +3593,8 @@ export class BeanieApp {
             batteryLevel: scale.batteryLevel,
             status: scale.status
           }
-        : null
+        : null,
+      scaleSearch: this.state.scaleSearch
     });
   }
 
@@ -3809,6 +3828,11 @@ export class BeanieApp {
         this.noScaleShotWarningUntilMs = 0;
       }
     }
+    this.state.scaleSearch = nextScaleSearchPhase(
+      this.state.scaleSearch,
+      scaleConnected(this.state.scale),
+      this.state.machine?.state?.state
+    );
     const wasActive = this.state.liveActive;
     // Sample only the snapshot that actually arrived on this tick. The machine
     // (~4 Hz) and scale (~10 Hz) sockets fire independently; feeding both cached
@@ -5104,7 +5128,7 @@ export class BeanieApp {
         this.setState({ waterAlertDismissed: true });
       },
       'scale-stat': async () => {
-        await this.machineSettings.handleScaleStatTap();
+        await this.scaleSearch.tap();
       },
       // Tapping the water level jumps to its alert/refill settings (Settings → Machine).
       'water-stat': () => {
@@ -7536,6 +7560,7 @@ function demoRecoveryTransientReset(): Partial<AppState> {
     formNumbers: {},
     comparePicking: false,
     scale: null,
+    scaleSearch: 'idle',
     waterLevel: null,
     liveActive: false,
     liveFinalizing: false,
