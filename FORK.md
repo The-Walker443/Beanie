@@ -206,6 +206,71 @@ Fork-Fassung bis zur Entscheidung unverändert. **Wird der PR gemerged:**
 
 **Wird er abgelehnt oder umgebaut:** Die Fork-Fassung bleibt.
 
+### A4 – Schnellere Waagen-Suche mit Fortschrittsanzeige
+
+**Wunsch (2026-12-02):** Die Maschine wird zuerst eingeschaltet, die Waage
+(Bookoo Themis Mini, in Decaid „Bookoo Mini Scale“) danach. Bis sie verbunden
+ist, dauert es lange, auch nach einem Tipp auf das Waagen-Feld. Gewünscht ist
+eine schnellere Suche mit klarer Fortschrittsanzeige. Dass Decaid die Waage
+nicht verbindet, solange die Maschine schläft (`scalePowerMode: disconnect`),
+ist ausdrücklich in Ordnung und bleibt so.
+
+**Ursache (Recherche 2026-12-02, Decaid 0.9.3):**
+- Der Tipp lief über `GET /api/v1/devices/scan?connect=true`. Das ist ein
+  fester 15-s-Scan, und erst danach wird verbunden, insgesamt etwa 17 s. Der
+  Scan schaltet außerdem Decaids schnellere Hintergrundsuche ab.
+- Vorher lud Beanie beim ersten Tipp das ganze Settings-Bundle (10 Anfragen).
+- Fortschritt gab es nur als Statuszeile, die auf dem Tablet nicht sichtbar ist.
+- Mehrfaches Tippen startete den Scan neu.
+
+**Soll-Verhalten:**
+- **Waage verbunden:** Ein Tipp tariert wie im Original.
+- **Waage nicht verbunden:** Ein Tipp startet sofort Decaids Scan-and-Connect
+  mit `connectPreferredScaleEarly=true`. Decaid beendet den Scan, sobald die
+  bevorzugte Waage auftaucht, also nach etwa 1–3 s statt 17 s. Das
+  Settings-Bundle wird nicht vorgeladen.
+- **Anzeige im Waagen-Feld:**
+
+  | Zustand | Text | Darstellung |
+  | ------- | ---- | ----------- |
+  | Suche läuft | „Searching…“ | pulsiert in Akzentfarbe |
+  | nicht gefunden | „Not found“ | bernstein (`stat-warn`) |
+  | Fehler | „Retry“ | bernstein |
+  | Maschine schläft im Modus `disconnect` | „Wake first“ | neutral, es wird gar nicht gesucht |
+
+  Der Tooltip erklärt jeweils den nächsten Schritt.
+- **Weitere Tipps** während einer laufenden Suche werden ignoriert.
+- **Ende der Anzeige:** Verbindet sich die Waage, egal ob durch die Suche oder
+  durch Decaids Hintergrundsuche, verschwindet das Ergebnis und das Gewicht
+  steht da. „Wake first“ verschwindet, sobald die Maschine wach ist.
+- **Auto-connect in den Einstellungen** nutzt jetzt ebenfalls den schnellen Scan.
+- **Demo-Modus:** Es wird nicht gesucht, wie bisher.
+
+**Umsetzung:**
+- `src/domain/forkScaleSearch.ts`: Zustände, Texte, Sleep-Regel, Rücksetzen.
+- `src/controllers/forkScaleSearchFlow.ts`: `ScaleSearchFlow` mit schmalem
+  Host-Port.
+- `src/fork.css`: das Pulsieren, mit `prefers-reduced-motion` ohne Animation.
+- Tests in `src/test/forkScaleSearch.test.ts`.
+
+Andockstellen im Original:
+
+| Datei | Änderung |
+| ----- | -------- |
+| `src/api/gateway.ts` | `connectPreferredDevices`: URL um `&connectPreferredScaleEarly=true` ergänzt |
+| `src/test/gateway.test.ts` | erwartete URL angepasst |
+| `src/render/topbarPresentation.ts` | optionales `scaleSearch` im Input, Text, Titel und Klasse des Waagen-Felds |
+| `src/app.ts` | Import, `AppState.scaleSearch` (Start und Demo-Reset `'idle'`), `ScaleSearchFlow`-Konstruktion (Scan über `settingsController.connectPreferredDevices`, also die vorhandene `devices`-Lane; Tarieren über `machineSettings.handleScaleStatTap`), `'scale-stat'` → `scaleSearch.tap()`, `nextScaleSearchPhase` in `ingestLiveFrame`, `scaleSearch` in `topbarViewModel` |
+
+**Beim Merge beachten:** Ändert das Original den Waagen-Knopf, die
+Topbar-Projektion oder `connectPreferredDevices`, den Ablauf oben auf der
+neuen Grundlage wiederherstellen. Das wäre auch ein guter Kandidat für einen PR
+ans Original, sofort nutzbar für alle Decaid-Nutzer.
+
+**Nicht auf der Maschine geprüft:** Ob `connectPreferredScaleEarly` mit deiner
+Bookoo in der Praxis die erwarteten 1–3 s bringt. Im Demo-Modus sucht Beanie
+nicht.
+
 ## Fixes, die im Original noch fehlen
 
 Zurzeit keine.

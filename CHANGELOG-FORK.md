@@ -4,6 +4,20 @@
 Die Änderungen des Originals stehen in `CHANGELOG.md`. Jede Überschrift ist
 ein Release-Tag (siehe `FORK.md`, Abschnitt „Release“).
 
+## 0.3.13-fork.2 - 2026-12-02
+
+- **Schnellere Waagen-Suche.** Ein Tipp auf das Waagen-Feld („Connect“) bittet
+  Decaid jetzt, den Scan zu beenden, sobald deine Waage auftaucht. Das dauert
+  nur noch Sekunden statt rund 17 Sekunden. Die Einstellungen werden vorher
+  nicht mehr geladen. Auch „Auto-connect“ in den Einstellungen nutzt den
+  schnellen Scan.
+- **Klare Anzeige im Waagen-Feld:**
+  - „Searching…“ pulsiert, während gesucht wird.
+  - Danach steht das Gewicht da oder „Not found“ bzw. „Retry“.
+  - Schläft die Maschine, steht dort „Wake first“, und es wird nicht gesucht.
+    Decaid verbindet die Waage ohnehin erst, wenn die Maschine wach ist.
+  - Mehrfaches Tippen startet die Suche nicht mehr neu.
+
 ## 0.3.13-fork.1 - 2026-11-30
 
 Basiert jetzt auf Beanie v0.3.13. Die Neuerungen des Originals seit v0.3.9
