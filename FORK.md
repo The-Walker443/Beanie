@@ -286,6 +286,7 @@ Die Fork-Variante wurde vor dem Merge von v0.3.13 zurückgenommen (ff2a6aa).
 | ---------- | -------- | ------------------------------------------------------------------- |
 | 2026-10-18 | v0.3.9   | Fork angelegt                                                        |
 | 2026-11-30 | v0.3.13  | F1 zurückgenommen (im Original seit v0.3.10). Merge ohne Konflikte, A1–A3 und T1 unverändert gültig. Tablet-Größe laut Original: 1340×800. |
+| 2026-12-22 | v0.3.13 + bd13147 | Ein Commit ohne neues Original-Release: Reinigungsläufe werden nicht mehr als Kaffee-Shot gespeichert. Merge ohne Konflikte, A1–A4 geprüft. Mit Decaid 0.9.5 abgeglichen. |
 
 ## Technische Fork-Änderungen
 
@@ -331,6 +332,11 @@ Fork-Release erstellen.
   Fix)“. So bleiben die Standard-Skin-Auswahl und der Browser-Speicher dieser
   Skin erhalten (Theme, Fotos, Scanner-Key). Decaid vergibt den Ursprung (Port)
   pro Skin-ID.
+- **Regeln ab Decaid 0.9.4:** Pro GitHub-Quelle ist nur eine Skin-ID erlaubt, und
+  eine Skin mit gleicher ID aus einer anderen Quelle wird abgelehnt
+  (decentespresso/decaid#1311, #1315). Deshalb muss die ID `beanie-fix`
+  bleiben. Mit der ID `beanie` des Originals ließe sich der Fork nicht
+  installieren.
 - **Geteilte Daten:** Fork und Original nutzen denselben Settings-Namespace
   `beanie` im Gateway. Rezepte und Einstellungen sind also in beiden Skins gleich.
 - **Installation und Updates** kommen aus den GitHub-Releases dieses Forks.

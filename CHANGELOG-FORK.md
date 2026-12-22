@@ -4,6 +4,19 @@
 Die Änderungen des Originals stehen in `CHANGELOG.md`. Jede Überschrift ist
 ein Release-Tag (siehe `FORK.md`, Abschnitt „Release“).
 
+## 0.3.13-fork.3 - 2026-12-22
+
+Holt eine Korrektur aus dem Original herein, für die es dort noch kein Release
+gibt (bd13147, Stand bleibt v0.3.13):
+
+- **Reinigungsläufe landen nicht mehr als Kaffee-Shot im Verlauf.** Beanie stellt
+  das Rezept nach dem Backflush erst wieder her, wenn Decaid den Lauf
+  abgeschlossen hat. Solange das aussteht, startet kein neuer Reinigungslauf.
+- **Der Reinigungslauf stoppt nicht mehr vorzeitig,** wenn etwas auf die Waage
+  drückt. Das Zielgewicht ist dabei jetzt 0.
+
+Die Anpassungen des Forks sind unverändert.
+
 ## 0.3.13-fork.2 - 2026-12-02
 
 - **Schnellere Waagen-Suche.** Ein Tipp auf das Waagen-Feld („Connect“) bittet
